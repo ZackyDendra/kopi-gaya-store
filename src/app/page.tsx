@@ -5,6 +5,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   ArrowRight,
+  ChevronLeft,
+  ChevronRight,
   Coffee,
   Croissant,
   Heart,
@@ -30,6 +32,21 @@ import {
 import { getSessionUser, logoutUser, type AuthUser } from "@/lib/auth";
 
 type CategoryFilter = "Semua" | "Coffee" | "Non-Coffee" | "Pastry" | "Merch";
+
+const HERO_SLIDES = [
+  {
+    src: "https://images.unsplash.com/photo-1509042239860-f550ce710b93?auto=format&fit=crop&w=1600&q=80",
+    alt: "Iced coffee dan croissant di meja kayu hangat",
+  },
+  {
+    src: "https://images.unsplash.com/photo-1495474472287-4d71bcdd2085?auto=format&fit=crop&w=1600&q=80",
+    alt: "Latte art di cangkir keramik",
+  },
+  {
+    src: "https://images.unsplash.com/photo-1555507036-ab1f4038808a?auto=format&fit=crop&w=1600&q=80",
+    alt: "Butter croissant segar untuk sarapan",
+  },
+];
 
 const CATEGORIES: { label: CategoryFilter; icon: React.ElementType }[] = [
   { label: "Semua", icon: Sparkles },
@@ -67,12 +84,21 @@ export default function HomePage() {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [authOpen, setAuthOpen] = useState(false);
   const [brokenImages, setBrokenImages] = useState<Record<string, boolean>>({});
+  const [heroIdx, setHeroIdx] = useState(0);
+  const [heroBroken, setHeroBroken] = useState<Record<number, boolean>>({});
 
   useEffect(() => {
     const loaded = loadProducts();
     setProducts(Array.isArray(loaded) && loaded.length > 0 ? loaded : INITIAL_PRODUCTS);
     setUser(getSessionUser());
     setLoading(false);
+  }, []);
+
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setHeroIdx((prev) => (prev + 1) % HERO_SLIDES.length);
+    }, 6000);
+    return () => clearInterval(timer);
   }, []);
 
   const showToast = (msg: string) => {
@@ -99,11 +125,7 @@ export default function HomePage() {
           item.id === product.id ? { ...item, qty: item.qty + 1 } : item
         );
       }
-      const nextItem: CartItem = {
-        ...product,
-        qty: 1,
-      };
-      return [...prev, nextItem];
+      return [...prev, { ...product, qty: 1 }];
     });
     showToast(`${product.name} ditambahkan ke keranjang`);
   };
@@ -130,20 +152,6 @@ export default function HomePage() {
     });
   };
 
-  const handleAdminClick = (e: React.MouseEvent) => {
-    if (!user) {
-      e.preventDefault();
-      setAuthOpen(true);
-      showToast("Silakan login sebagai Admin terlebih dahulu");
-      return;
-    }
-    if (user.role !== "admin") {
-      e.preventDefault();
-      setAuthOpen(true);
-      showToast("Akun ini berstatus Customer, gunakan akun Admin");
-    }
-  };
-
   const handleLogout = () => {
     logoutUser();
     setUser(null);
@@ -151,6 +159,7 @@ export default function HomePage() {
   };
 
   const cartCount = cartItems.reduce((acc, item) => acc + item.qty, 0);
+  const currentHero = HERO_SLIDES[heroIdx];
 
   return (
     <div className="min-h-screen bg-[#F7F0E7] text-[#321B12] pb-20 md:pb-12">
@@ -161,9 +170,9 @@ export default function HomePage() {
         onOpenCart={() => setCartOpen(true)}
       />
 
-      <main className="mx-auto max-w-7xl px-4 pt-6 sm:px-6">
-        {/* Session Bar (Login / Register / Role Status) */}
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#321B12]/10 bg-white/80 px-4 py-2.5 text-xs">
+      <main className="mx-auto max-w-7xl px-4 pt-5 sm:px-6">
+        {/* Session Bar */}
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#321B12]/10 bg-white/85 px-4 py-2.5 text-xs">
           {user ? (
             <div className="flex items-center gap-2">
               {user.role === "admin" ? (
@@ -177,7 +186,7 @@ export default function HomePage() {
             </div>
           ) : (
             <span className="text-[#321B12]/70">
-              Belum login — masuk sebagai <strong>Customer</strong> atau <strong>Admin</strong> untuk akses penuh.
+              Belum login — masuk sebagai <strong>Customer</strong> atau <strong>Admin</strong>.
             </span>
           )}
 
@@ -189,7 +198,7 @@ export default function HomePage() {
                     href="/admin"
                     className="rounded-full bg-[#321B12] px-3 py-1 font-medium text-[#F7F0E7]"
                   >
-                    Buka Admin
+                    Dashboard Admin
                   </Link>
                 )}
                 <button
@@ -213,20 +222,29 @@ export default function HomePage() {
           </div>
         </div>
 
-        {/* Hero Banner */}
-        <section className="relative overflow-hidden rounded-[28px] border border-[#321B12]/10 bg-gradient-to-r from-[#E9C6B4]/75 via-[#F7F0E7] to-[#D8B995]/65 p-7 sm:p-12 shadow-sm">
-          <div className="max-w-xl space-y-4">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-white/85 px-3.5 py-1 text-xs font-medium text-[#321B12]">
-              <Sparkles className="h-3.5 w-3.5 text-[#89927A]" />
-              Signature Roastery &amp; Bakery
-            </span>
-            <h1 className="font-serif-display text-4xl sm:text-6xl font-semibold leading-[1.05] tracking-tight">
+        {/* Hero Banner dengan Foto Live */}
+        <section className="relative overflow-hidden rounded-[28px] border border-[#321B12]/10 bg-gradient-to-r from-[#E9C6B4] via-[#F7F0E7] to-[#D8B995] min-h-[340px] sm:min-h-[420px] flex items-center shadow-sm">
+          {!heroBroken[heroIdx] && (
+            <img
+              key={currentHero.src}
+              src={currentHero.src}
+              alt={currentHero.alt}
+              onError={() => setHeroBroken((prev) => ({ ...prev, [heroIdx]: true }))}
+              className="absolute inset-0 h-full w-full object-cover object-center transition-all duration-700 scale-[1.01]"
+            />
+          )}
+
+          {/* Overlay gradasi agar teks tetap tajam */}
+          <div className="absolute inset-0 bg-gradient-to-r from-[#F7F0E7]/95 via-[#F7F0E7]/75 to-[#321B12]/20" />
+
+          <div className="relative z-10 max-w-xl space-y-4 p-7 sm:p-12">
+            <h1 className="font-serif-display text-4xl sm:text-6xl font-semibold leading-[1.04] tracking-tight text-[#321B12]">
               Temukan Ritual Kopi Favoritmu
             </h1>
-            <p className="text-sm sm:text-base text-[#321B12]/75 max-w-md">
-              Nikmati kopi berkualitas, pastry lezat, dan merchandise eksklusif dengan pengalaman belanja yang hangat.
+            <p className="text-sm sm:text-base text-[#321B12]/80 max-w-md">
+              Nikmati kopi berkualitas, pastry lezat, dan merchandise eksklusif hanya di Kopi &amp; Gaya.
             </p>
-            <div className="flex flex-wrap items-center gap-3 pt-2">
+            <div className="flex flex-wrap items-center gap-4 pt-2">
               <a
                 href="#katalog"
                 className="inline-flex items-center gap-2 rounded-full bg-[#321B12] px-6 py-3 text-sm font-medium text-[#F7F0E7] transition hover:-translate-y-0.5 hover:bg-[#321B12]/90"
@@ -234,14 +252,50 @@ export default function HomePage() {
                 Jelajahi Menu
                 <ArrowRight className="h-4 w-4" />
               </a>
-              <Link
-                href="/admin"
-                onClick={handleAdminClick}
-                className="inline-flex items-center gap-2 rounded-full border border-[#321B12]/25 bg-white/80 px-5 py-3 text-sm font-medium text-[#321B12] transition hover:bg-white"
+              <a
+                href="#katalog"
+                className="text-sm font-medium text-[#321B12] underline underline-offset-4 hover:opacity-75"
               >
-                Panel Admin
-              </Link>
+                Cerita Kami
+              </a>
             </div>
+          </div>
+
+          {/* Dot Indikator */}
+          <div className="absolute bottom-5 left-1/2 z-10 flex -translate-x-1/2 items-center gap-2">
+            {HERO_SLIDES.map((_, idx) => (
+              <button
+                key={idx}
+                type="button"
+                onClick={() => setHeroIdx(idx)}
+                aria-label={`Slide ${idx + 1}`}
+                className={`h-2 rounded-full transition-all ${
+                  idx === heroIdx ? "w-5 bg-[#321B12]" : "w-2 bg-[#321B12]/35"
+                }`}
+              />
+            ))}
+          </div>
+
+          {/* Panah Prev / Next */}
+          <div className="absolute bottom-5 right-5 z-10 flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() =>
+                setHeroIdx((prev) => (prev - 1 + HERO_SLIDES.length) % HERO_SLIDES.length)
+              }
+              aria-label="Foto sebelumnya"
+              className="flex h-9 w-9 items-center justify-center rounded-full bg-white/90 text-[#321B12] shadow hover:bg-white"
+            >
+              <ChevronLeft className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setHeroIdx((prev) => (prev + 1) % HERO_SLIDES.length)}
+              aria-label="Foto berikutnya"
+              className="flex h-9 w-9 items-center justify-center rounded-full bg-white/90 text-[#321B12] shadow hover:bg-white"
+            >
+              <ChevronRight className="h-4 w-4" />
+            </button>
           </div>
         </section>
 
