@@ -2,86 +2,34 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   ArrowRight,
   Coffee,
   Croissant,
   Heart,
+  LogOut,
   Package,
   Plus,
   Search,
+  ShieldCheck,
   Sparkles,
   Star,
+  User,
 } from "lucide-react";
 import Navbar from "@/components/Navbar";
 import CartDrawer from "@/components/CartDrawer";
+import AuthModal from "@/components/AuthModal";
 import { ProductGridSkeleton, ToastBanner } from "@/components/StorefrontUI";
-import type { CartItem } from "@/lib/store";
+import {
+  INITIAL_PRODUCTS,
+  loadProducts,
+  type CartItem,
+  type Product,
+} from "@/lib/store";
+import { getSessionUser, logoutUser, type AuthUser } from "@/lib/auth";
 
 type CategoryFilter = "Semua" | "Coffee" | "Non-Coffee" | "Pastry" | "Merch";
-
-interface DemoProduct {
-  id: string;
-  name: string;
-  category: Exclude<CategoryFilter, "Semua">;
-  price: number;
-  rating: number;
-  reviews: string;
-  description: string;
-  image: string;
-  badge?: "Best Seller" | "New";
-  stock: number;
-}
-
-const FALLBACK_PRODUCTS: DemoProduct[] = [
-  {
-    id: "caramel-oat-latte",
-    name: "Caramel Oat Latte",
-    category: "Coffee",
-    price: 35000,
-    rating: 4.8,
-    reviews: "1.2k",
-    description: "Perpaduan kopi dan oat milk yang creamy.",
-    image: "/images/caramel-oat-latte.jpg",
-    badge: "Best Seller",
-    stock: 24,
-  },
-  {
-    id: "strawberry-matcha-cream",
-    name: "Strawberry Matcha Cream",
-    category: "Non-Coffee",
-    price: 38000,
-    rating: 4.8,
-    reviews: "892",
-    description: "Matcha premium dengan cream strawberry.",
-    image: "/images/strawberry-matcha.jpg",
-    badge: "New",
-    stock: 18,
-  },
-  {
-    id: "butter-croissant-gold",
-    name: "Butter Croissant Gold",
-    category: "Pastry",
-    price: 32000,
-    rating: 4.9,
-    reviews: "780",
-    description: "Croissant klasik dengan mentega terbaik.",
-    image: "/images/croissant.jpg",
-    badge: "Best Seller",
-    stock: 4,
-  },
-  {
-    id: "vanilla-cloud-espresso",
-    name: "Vanilla Cloud Espresso",
-    category: "Coffee",
-    price: 36000,
-    rating: 4.8,
-    reviews: "640",
-    description: "Espresso dengan vanilla cream yang lembut.",
-    image: "/images/vanilla-espresso.jpg",
-    stock: 15,
-  },
-];
 
 const CATEGORIES: { label: CategoryFilter; icon: React.ElementType }[] = [
   { label: "Semua", icon: Sparkles },
@@ -98,18 +46,33 @@ const formatIDR = (n: number) =>
     maximumFractionDigits: 0,
   }).format(n);
 
+function normalizeCategory(raw: string | undefined): Exclude<CategoryFilter, "Semua"> {
+  const val = (raw || "").toLowerCase();
+  if (val.includes("pastry") || val.includes("croissant")) return "Pastry";
+  if (val.includes("merch")) return "Merch";
+  if (val.includes("non") || val.includes("matcha") || val.includes("tea")) return "Non-Coffee";
+  return "Coffee";
+}
+
 export default function HomePage() {
+  const router = useRouter();
   const [loading, setLoading] = useState(true);
+  const [products, setProducts] = useState<Product[]>([]);
   const [category, setCategory] = useState<CategoryFilter>("Semua");
   const [searchQuery, setSearchQuery] = useState("");
   const [favorites, setFavorites] = useState<Record<string, boolean>>({});
   const [cartOpen, setCartOpen] = useState(false);
   const [cartItems, setCartItems] = useState<CartItem[]>([]);
   const [toast, setToast] = useState<string | null>(null);
+  const [user, setUser] = useState<AuthUser | null>(null);
+  const [authOpen, setAuthOpen] = useState(false);
+  const [brokenImages, setBrokenImages] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
-    const t = setTimeout(() => setLoading(false), 350);
-    return () => clearTimeout(t);
+    const loaded = loadProducts();
+    setProducts(Array.isArray(loaded) && loaded.length > 0 ? loaded : INITIAL_PRODUCTS);
+    setUser(getSessionUser());
+    setLoading(false);
   }, []);
 
   const showToast = (msg: string) => {
@@ -118,18 +81,17 @@ export default function HomePage() {
   };
 
   const filteredProducts = useMemo(() => {
-    return FALLBACK_PRODUCTS.filter((p) => {
-      const matchCat = category === "Semua" || p.category === category;
+    return products.filter((p) => {
+      const cat = normalizeCategory(p.category);
+      const matchCat = category === "Semua" || cat === category;
       const q = searchQuery.trim().toLowerCase();
-      const matchSearch =
-        !q ||
-        p.name.toLowerCase().includes(q) ||
-        p.description.toLowerCase().includes(q);
+      const desc = (p.description || "").toLowerCase();
+      const matchSearch = !q || p.name.toLowerCase().includes(q) || desc.includes(q);
       return matchCat && matchSearch;
     });
-  }, [category, searchQuery]);
+  }, [products, category, searchQuery]);
 
-  const handleAddToCart = (product: DemoProduct) => {
+  const handleAddToCart = (product: Product) => {
     setCartItems((prev) => {
       const existing = prev.find((item) => item.id === product.id);
       if (existing) {
@@ -137,16 +99,10 @@ export default function HomePage() {
           item.id === product.id ? { ...item, qty: item.qty + 1 } : item
         );
       }
-      const nextItem = {
-        id: product.id,
-        name: product.name,
-        category: product.category,
-        price: product.price,
-        image: product.image,
-        description: product.description,
-        stock: product.stock,
+      const nextItem: CartItem = {
+        ...product,
         qty: 1,
-      } as unknown as CartItem;
+      };
       return [...prev, nextItem];
     });
     showToast(`${product.name} ditambahkan ke keranjang`);
@@ -174,6 +130,26 @@ export default function HomePage() {
     });
   };
 
+  const handleAdminClick = (e: React.MouseEvent) => {
+    if (!user) {
+      e.preventDefault();
+      setAuthOpen(true);
+      showToast("Silakan login sebagai Admin terlebih dahulu");
+      return;
+    }
+    if (user.role !== "admin") {
+      e.preventDefault();
+      setAuthOpen(true);
+      showToast("Akun ini berstatus Customer, gunakan akun Admin");
+    }
+  };
+
+  const handleLogout = () => {
+    logoutUser();
+    setUser(null);
+    showToast("Berhasil keluar dari akun");
+  };
+
   const cartCount = cartItems.reduce((acc, item) => acc + item.qty, 0);
 
   return (
@@ -186,6 +162,57 @@ export default function HomePage() {
       />
 
       <main className="mx-auto max-w-7xl px-4 pt-6 sm:px-6">
+        {/* Session Bar (Login / Register / Role Status) */}
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#321B12]/10 bg-white/80 px-4 py-2.5 text-xs">
+          {user ? (
+            <div className="flex items-center gap-2">
+              {user.role === "admin" ? (
+                <ShieldCheck className="h-4 w-4 text-[#89927A]" />
+              ) : (
+                <User className="h-4 w-4 text-[#321B12]" />
+              )}
+              <span>
+                Masuk sebagai <strong>{user.name}</strong> ({user.role === "admin" ? "Admin" : "Customer"})
+              </span>
+            </div>
+          ) : (
+            <span className="text-[#321B12]/70">
+              Belum login — masuk sebagai <strong>Customer</strong> atau <strong>Admin</strong> untuk akses penuh.
+            </span>
+          )}
+
+          <div className="flex items-center gap-2">
+            {user ? (
+              <>
+                {user.role === "admin" && (
+                  <Link
+                    href="/admin"
+                    className="rounded-full bg-[#321B12] px-3 py-1 font-medium text-[#F7F0E7]"
+                  >
+                    Buka Admin
+                  </Link>
+                )}
+                <button
+                  type="button"
+                  onClick={handleLogout}
+                  className="inline-flex items-center gap-1 rounded-full border border-[#321B12]/20 px-3 py-1 font-medium hover:bg-[#F7F0E7]"
+                >
+                  <LogOut className="h-3.5 w-3.5" />
+                  Keluar
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setAuthOpen(true)}
+                className="rounded-full bg-[#321B12] px-3.5 py-1 font-medium text-[#F7F0E7] hover:bg-[#321B12]/90"
+              >
+                Login / Register
+              </button>
+            )}
+          </div>
+        </div>
+
         {/* Hero Banner */}
         <section className="relative overflow-hidden rounded-[28px] border border-[#321B12]/10 bg-gradient-to-r from-[#E9C6B4]/75 via-[#F7F0E7] to-[#D8B995]/65 p-7 sm:p-12 shadow-sm">
           <div className="max-w-xl space-y-4">
@@ -209,6 +236,7 @@ export default function HomePage() {
               </a>
               <Link
                 href="/admin"
+                onClick={handleAdminClick}
                 className="inline-flex items-center gap-2 rounded-full border border-[#321B12]/25 bg-white/80 px-5 py-3 text-sm font-medium text-[#321B12] transition hover:bg-white"
               >
                 Panel Admin
@@ -258,30 +286,32 @@ export default function HomePage() {
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
               {filteredProducts.map((product) => {
                 const isFav = !!favorites[product.id];
-                const isLowStock = product.stock <= 5;
+                const stock = typeof product.stock === "number" ? product.stock : 20;
+                const isLowStock = stock <= 5;
+                const catLabel = normalizeCategory(product.category);
+                const imgSrc = (product as Product & { image?: string }).image;
+                const showImg = !!imgSrc && !brokenImages[product.id];
+
                 return (
                   <article
                     key={product.id}
                     className="group flex flex-col justify-between rounded-3xl border border-[#321B12]/10 bg-white p-3.5 shadow-sm transition duration-300 hover:-translate-y-1 hover:shadow-md"
                   >
                     <div>
-                      <div className="relative h-44 w-full overflow-hidden rounded-2xl bg-[#F7F0E7]">
-                        <img
-                          src={product.image}
-                          alt={product.name}
-                          className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
-                        />
-                        {product.badge && (
-                          <span
-                            className={`absolute left-3 top-3 rounded-full px-2.5 py-1 text-[11px] font-semibold ${
-                              product.badge === "New"
-                                ? "bg-[#89927A] text-white"
-                                : "bg-[#F7F0E7]/95 text-[#321B12]"
-                            }`}
-                          >
-                            {product.badge}
-                          </span>
+                      <div className="relative h-44 w-full overflow-hidden rounded-2xl bg-gradient-to-br from-[#E9C6B4]/60 via-[#F7F0E7] to-[#D8B995]/65 flex items-center justify-center">
+                        {showImg ? (
+                          <img
+                            src={imgSrc}
+                            alt={product.name}
+                            onError={() =>
+                              setBrokenImages((prev) => ({ ...prev, [product.id]: true }))
+                            }
+                            className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
+                          />
+                        ) : (
+                          <Coffee className="h-10 w-10 text-[#321B12]/40" strokeWidth={1.5} />
                         )}
+
                         <button
                           type="button"
                           onClick={() => toggleFavorite(product.id, product.name)}
@@ -296,19 +326,20 @@ export default function HomePage() {
 
                       <div className="mt-3.5 space-y-1.5 px-1">
                         <span className="inline-block rounded-full bg-[#F7F0E7] px-2.5 py-0.5 text-[11px] font-medium text-[#321B12]/80">
-                          {product.category}
+                          {catLabel}
                         </span>
-                        <h2 className="font-serif-display text-xl font-semibold text-[#321B12]">
-                          {product.name}
-                        </h2>
+                        <Link href={`/produk/${product.id}`} className="block">
+                          <h2 className="font-serif-display text-xl font-semibold text-[#321B12] hover:underline">
+                            {product.name}
+                          </h2>
+                        </Link>
                         <p className="line-clamp-2 text-xs text-[#321B12]/65">
-                          {product.description}
+                          {product.description || "Menu spesial Kopi & Gaya."}
                         </p>
                         <div className="flex items-center justify-between pt-1 text-xs">
                           <span className="inline-flex items-center gap-1 font-medium">
                             <Star className="h-3.5 w-3.5 fill-[#D8B995] text-[#D8B995]" />
-                            {product.rating}{" "}
-                            <span className="text-[#321B12]/55">({product.reviews})</span>
+                            4.8
                           </span>
                           <span
                             className={`inline-flex items-center gap-1 font-medium ${
@@ -320,7 +351,7 @@ export default function HomePage() {
                                 isLowStock ? "bg-amber-600" : "bg-[#89927A]"
                               }`}
                             />
-                            {isLowStock ? `Sisa ${product.stock}` : "Tersedia"}
+                            {isLowStock ? `Sisa ${stock}` : "Tersedia"}
                           </span>
                         </div>
                       </div>
@@ -348,7 +379,20 @@ export default function HomePage() {
       </main>
 
       <ToastBanner message={toast} />
-    {cartOpen && (
+
+      <AuthModal
+        open={authOpen}
+        onClose={() => setAuthOpen(false)}
+        onSuccess={(loggedIn) => {
+          setUser(loggedIn);
+          showToast(`Selamat datang, ${loggedIn.name}!`);
+          if (loggedIn.role === "admin") {
+            router.push("/admin");
+          }
+        }}
+      />
+
+      {cartOpen && (
         <CartDrawer
           open={cartOpen}
           onClose={() => setCartOpen(false)}
@@ -357,7 +401,7 @@ export default function HomePage() {
           onRemove={handleRemoveItem}
           onCheckout={() => {
             setCartOpen(false);
-            window.location.href = "/checkout";
+            router.push("/checkout");
           }}
         />
       )}
