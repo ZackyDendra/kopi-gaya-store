@@ -485,7 +485,8 @@ export default function HomePage() {
         open={trackingOpen}
         onClose={() => setTrackingOpen(false)}
         orders={orders}
-        activeCustomerName={user?.role === "customer" ? user.name : undefined}
+        activeCustomerName={user?.name}
+        isAdmin={user?.role === "admin"}
       />
 
       {cartOpen && (
