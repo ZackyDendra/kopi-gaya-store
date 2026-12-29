@@ -1,330 +1,466 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { Package, ShoppingCart, DollarSign, Trash2, Plus, BookOpen } from "lucide-react";
-import Navbar from "@/components/Navbar";
+import React, { useMemo, useState } from "react";
+import Link from "next/link";
 import {
-  Product,
-  Order,
-  loadProducts,
-  saveProducts,
-  loadOrders,
-  saveOrders,
-  formatRupiah,
-} from "@/lib/store";
+  Boxes,
+  ChartNoAxesCombined,
+  ClipboardList,
+  Coffee,
+  FileBarChart2,
+  LayoutDashboard,
+  LogOut,
+  Menu,
+  Package,
+  Search,
+  Settings,
+  ShoppingBag,
+  TrendingUp,
+  TriangleAlert,
+  Users,
+  X,
+} from "lucide-react";
+import AdminStockTable from "@/components/AdminStockTable";
 
-export default function AdminPage() {
-  const [products, setProducts] = useState<Product[]>([]);
-  const [orders, setOrders] = useState<Order[]>([]);
-  const [tab, setTab] = useState<"orders" | "products" | "tutorial">("orders");
+type AdminTab =
+  | "dashboard"
+  | "produk"
+  | "pesanan"
+  | "stok"
+  | "laporan"
+  | "pelanggan"
+  | "pengaturan";
 
-  // Form tambah produk
-  const [name, setName] = useState("");
-  const [category, setCategory] = useState<Product["category"]>("Coffee");
-  const [price, setPrice] = useState("");
-  const [stock, setStock] = useState("");
-  const [description, setDescription] = useState("");
+const SIDEBAR_ITEMS: { id: AdminTab; label: string; icon: React.ElementType }[] = [
+  { id: "dashboard", label: "Dashboard", icon: LayoutDashboard },
+  { id: "produk", label: "Manajemen Produk", icon: Coffee },
+  { id: "pesanan", label: "Manajemen Pesanan", icon: ClipboardList },
+  { id: "stok", label: "Manajemen Stok", icon: Boxes },
+  { id: "laporan", label: "Laporan Penjualan", icon: FileBarChart2 },
+  { id: "pelanggan", label: "Data Pelanggan", icon: Users },
+  { id: "pengaturan", label: "Pengaturan", icon: Settings },
+];
 
-  useEffect(() => {
-    setProducts(loadProducts());
-    setOrders(loadOrders());
+const CHART_POINTS = [
+  { day: "Sen", value: 6.8 },
+  { day: "Sel", value: 8.2 },
+  { day: "Rab", value: 11.4 },
+  { day: "Kam", value: 11.6 },
+  { day: "Jum", value: 10.9 },
+  { day: "Sab", value: 11.5 },
+  { day: "Min", value: 12.75 },
+];
+
+const RECENT_ORDERS = [
+  { id: "#INV-2487", customer: "Andi Pratama", date: "28 Des 2026", total: "Rp 72.000", status: "Menunggu" },
+  { id: "#INV-2486", customer: "Siti Aisyah", date: "27 Des 2026", total: "Rp 118.000", status: "Diproses" },
+  { id: "#INV-2485", customer: "Budi Santoso", date: "27 Des 2026", total: "Rp 95.000", status: "Selesai" },
+];
+
+const TOP_PRODUCTS = [
+  { name: "Caramel Oat Latte", sold: "1.2k terjual", img: "/images/caramel-oat-latte.jpg" },
+  { name: "Butter Croissant Gold", sold: "980 terjual", img: "/images/croissant.jpg" },
+  { name: "Strawberry Matcha Cream", sold: "764 terjual", img: "/images/strawberry-matcha.jpg" },
+];
+
+export default function AdminDashboardPage() {
+  const [activeTab, setActiveTab] = useState<AdminTab>("dashboard");
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [hoveredIdx, setHoveredIdx] = useState<number>(6);
+  const [search, setSearch] = useState("");
+
+  const svgCoords = useMemo(() => {
+    const width = 560;
+    const height = 190;
+    const padX = 36;
+    const padY = 24;
+    const maxVal = 15;
+    return CHART_POINTS.map((pt, i) => {
+      const x = padX + (i / (CHART_POINTS.length - 1)) * (width - padX * 2);
+      const y = height - padY - (pt.value / maxVal) * (height - padY * 2);
+      return { ...pt, x, y };
+    });
   }, []);
 
-  const totalRevenue = orders.reduce((sum, o) => sum + o.total, 0);
+  const linePath = svgCoords
+    .map((p, i) => `${i === 0 ? "M" : "L"} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`)
+    .join(" ");
 
-  const handleStatusChange = (id: string, status: Order["status"]) => {
-    const updated = orders.map((o) => (o.id === id ? { ...o, status } : o));
-    setOrders(updated);
-    saveOrders(updated);
+  const statusBadge = (status: string) => {
+    if (status === "Selesai") return "bg-[#89927A]/20 text-[#321B12]";
+    if (status === "Diproses") return "bg-[#D8B995]/35 text-[#321B12]";
+    return "bg-[#E9C6B4]/60 text-[#321B12]";
   };
 
-  const handleAddProduct = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!name.trim() || !price || !stock) return;
-    const newProduct: Product = {
-      id: `p-${Date.now()}`,
-      name: name.trim(),
-      category,
-      price: Number(price),
-      stock: Number(stock),
-      badge: "New",
-      description: description.trim() || "Produk pilihan Kopi & Gaya.",
-      image: "https://images.unsplash.com/photo-1509042239860-f550ce710b93?w=600&q=80",
-    };
-    const updated = [newProduct, ...products];
-    setProducts(updated);
-    saveProducts(updated);
-    setName("");
-    setPrice("");
-    setStock("");
-    setDescription("");
-  };
+  const activeLabel = SIDEBAR_ITEMS.find((s) => s.id === activeTab)?.label ?? "Dashboard";
 
-  const handleDeleteProduct = (id: string) => {
-    const updated = products.filter((p) => p.id !== id);
-    setProducts(updated);
-    saveProducts(updated);
-  };
-
-  return (
-    <div className="min-h-screen pb-16">
-      <Navbar mode="admin" />
-
-      <main className="mx-auto max-w-6xl px-4 pt-8">
-        <h1 className="font-serif text-3xl font-bold text-espresso sm:text-4xl">
-          Dashboard Admin
-        </h1>
-        <p className="mt-1 text-sm text-espresso/70">
-          Kelola pesanan masuk, katalog produk, dan panduan penggunaan aplikasi.
-        </p>
-
-        {/* Stat Cards */}
-        <section className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-3">
-          <div className="luxury-shadow rounded-3xl border border-gold/20 bg-white p-5">
-            <div className="flex items-center gap-3">
-              <div className="rounded-2xl bg-blush p-3 text-espresso">
-                <DollarSign className="h-5 w-5" />
-              </div>
-              <div>
-                <p className="text-xs text-espresso/60">Total Pendapatan</p>
-                <p className="font-serif text-2xl font-bold">{formatRupiah(totalRevenue)}</p>
-              </div>
+  const SidebarContent = () => (
+    <aside className="flex h-full w-64 flex-col justify-between bg-[#321B12] p-5 text-[#F7F0E7]">
+      <div className="space-y-6">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            <div className="flex h-10 w-10 items-center justify-center rounded-full bg-[#F7F0E7] text-[#321B12]">
+              <Coffee className="h-5 w-5" />
+            </div>
+            <div>
+              <p className="font-serif-display text-lg font-semibold leading-none">Kopi &amp; Gaya</p>
+              <p className="text-[11px] text-[#D8B995] mt-1">Admin Panel</p>
             </div>
           </div>
-
-          <div className="luxury-shadow rounded-3xl border border-gold/20 bg-white p-5">
-            <div className="flex items-center gap-3">
-              <div className="rounded-2xl bg-sage p-3 text-espresso">
-                <ShoppingCart className="h-5 w-5" />
-              </div>
-              <div>
-                <p className="text-xs text-espresso/60">Total Pesanan</p>
-                <p className="font-serif text-2xl font-bold">{orders.length}</p>
-              </div>
-            </div>
-          </div>
-
-          <div className="luxury-shadow rounded-3xl border border-gold/20 bg-white p-5">
-            <div className="flex items-center gap-3">
-              <div className="rounded-2xl bg-ivory p-3 text-espresso">
-                <Package className="h-5 w-5" />
-              </div>
-              <div>
-                <p className="text-xs text-espresso/60">Total Produk</p>
-                <p className="font-serif text-2xl font-bold">{products.length}</p>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        {/* Tabs */}
-        <div className="mt-8 flex flex-wrap gap-2">
           <button
-            onClick={() => setTab("orders")}
-            className={`rounded-full px-5 py-2 text-xs font-semibold transition ${
-              tab === "orders"
-                ? "bg-espresso text-ivory"
-                : "border border-gold/30 bg-white text-espresso/80"
-            }`}
+            type="button"
+            onClick={() => setDrawerOpen(false)}
+            className="lg:hidden rounded-lg p-1.5 text-[#F7F0E7]/80 hover:bg-white/10"
+            aria-label="Tutup sidebar"
           >
-            Pesanan Masuk ({orders.length})
-          </button>
-          <button
-            onClick={() => setTab("products")}
-            className={`rounded-full px-5 py-2 text-xs font-semibold transition ${
-              tab === "products"
-                ? "bg-espresso text-ivory"
-                : "border border-gold/30 bg-white text-espresso/80"
-            }`}
-          >
-            Kelola Produk ({products.length})
-          </button>
-          <button
-            onClick={() => setTab("tutorial")}
-            className={`flex items-center gap-1.5 rounded-full px-5 py-2 text-xs font-semibold transition ${
-              tab === "tutorial"
-                ? "bg-espresso text-ivory"
-                : "border border-gold/30 bg-white text-espresso/80"
-            }`}
-          >
-            <BookOpen className="h-3.5 w-3.5" /> Tutorial &amp; Deploy
+            <X className="h-5 w-5" />
           </button>
         </div>
 
-        {/* Orders Tab */}
-        {tab === "orders" && (
-          <section className="luxury-shadow mt-6 overflow-x-auto rounded-3xl border border-gold/20 bg-white p-5">
-            <table className="w-full min-w-[640px] text-left text-sm">
-              <thead>
-                <tr className="border-b border-gold/20 text-xs uppercase tracking-wider text-espresso/60">
-                  <th className="pb-3">ID</th>
-                  <th className="pb-3">Customer</th>
-                  <th className="pb-3">Item</th>
-                  <th className="pb-3">Total</th>
-                  <th className="pb-3">Status</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-gold/10">
-                {orders.map((order) => (
-                  <tr key={order.id}>
-                    <td className="py-3 font-mono text-xs font-bold">{order.id}</td>
-                    <td className="py-3">
-                      <p className="font-semibold">{order.customerName}</p>
-                      <p className="text-xs text-espresso/60">{order.address}</p>
-                    </td>
-                    <td className="py-3 text-xs">
-                      {order.items.map((i, idx) => (
-                        <div key={idx}>
-                          {i.qty}x {i.name}
-                        </div>
-                      ))}
-                    </td>
-                    <td className="py-3 font-semibold">{formatRupiah(order.total)}</td>
-                    <td className="py-3">
-                      <select
-                        value={order.status}
-                        onChange={(e) =>
-                          handleStatusChange(order.id, e.target.value as Order["status"])
-                        }
-                        className="rounded-full border border-gold/30 bg-ivory px-3 py-1 text-xs font-semibold outline-none"
-                      >
-                        <option value="Menunggu">Menunggu</option>
-                        <option value="Diproses">Diproses</option>
-                        <option value="Selesai">Selesai</option>
-                      </select>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </section>
-        )}
+        <nav className="space-y-1">
+          {SIDEBAR_ITEMS.map(({ id, label, icon: Icon }) => {
+            const active = activeTab === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                onClick={() => {
+                  setActiveTab(id);
+                  setDrawerOpen(false);
+                }}
+                className={`flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium transition ${
+                  active
+                    ? "bg-[#F7F0E7] text-[#321B12] shadow-sm"
+                    : "text-[#F7F0E7]/80 hover:bg-white/10 hover:text-white"
+                }`}
+              >
+                <Icon className="h-4 w-4 shrink-0" strokeWidth={1.75} />
+                <span>{label}</span>
+              </button>
+            );
+          })}
+        </nav>
+      </div>
 
-        {/* Products Tab */}
-        {tab === "products" && (
-          <section className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-3">
-            <form
-              onSubmit={handleAddProduct}
-              className="luxury-shadow h-fit rounded-3xl border border-gold/20 bg-white p-5"
+      <Link
+        href="/"
+        className="flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium text-[#E9C6B4] transition hover:bg-white/10"
+      >
+        <LogOut className="h-4 w-4" />
+        <span>Keluar</span>
+      </Link>
+    </aside>
+  );
+
+  return (
+    <div className="flex min-h-screen bg-[#F7F0E7] text-[#321B12]">
+      {/* Desktop Sidebar */}
+      <div className="hidden lg:block shrink-0">
+        <div className="sticky top-0 h-screen">
+          <SidebarContent />
+        </div>
+      </div>
+
+      {/* Mobile Drawer */}
+      {drawerOpen && (
+        <div className="fixed inset-0 z-50 flex lg:hidden">
+          <SidebarContent />
+          <button
+            type="button"
+            className="flex-1 bg-black/40"
+            onClick={() => setDrawerOpen(false)}
+            aria-label="Backdrop"
+          />
+        </div>
+      )}
+
+      {/* Main Content */}
+      <div className="flex-1 min-w-0">
+        <header className="sticky top-0 z-30 flex flex-wrap items-center justify-between gap-4 border-b border-[#321B12]/10 bg-[#F7F0E7]/90 backdrop-blur-md px-5 py-4">
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => setDrawerOpen(true)}
+              className="lg:hidden rounded-xl border border-[#321B12]/15 bg-white p-2"
+              aria-label="Buka menu"
             >
-              <h2 className="font-serif text-xl font-bold">Tambah Produk Baru</h2>
-              <div className="mt-4 space-y-3">
-                <input
-                  type="text"
-                  required
-                  placeholder="Nama Produk"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  className="w-full rounded-xl border border-gold/30 bg-ivory px-3 py-2 text-sm outline-none"
-                />
-                <select
-                  value={category}
-                  onChange={(e) => setCategory(e.target.value as Product["category"])}
-                  className="w-full rounded-xl border border-gold/30 bg-ivory px-3 py-2 text-sm outline-none"
-                >
-                  <option value="Coffee">Coffee</option>
-                  <option value="Non-Coffee">Non-Coffee</option>
-                  <option value="Pastry">Pastry</option>
-                  <option value="Merch">Merch</option>
-                </select>
-                <div className="grid grid-cols-2 gap-2">
-                  <input
-                    type="number"
-                    required
-                    placeholder="Harga (Rp)"
-                    value={price}
-                    onChange={(e) => setPrice(e.target.value)}
-                    className="w-full rounded-xl border border-gold/30 bg-ivory px-3 py-2 text-sm outline-none"
-                  />
-                  <input
-                    type="number"
-                    required
-                    placeholder="Stok"
-                    value={stock}
-                    onChange={(e) => setStock(e.target.value)}
-                    className="w-full rounded-xl border border-gold/30 bg-ivory px-3 py-2 text-sm outline-none"
-                  />
-                </div>
-                <textarea
-                  placeholder="Deskripsi singkat..."
-                  value={description}
-                  onChange={(e) => setDescription(e.target.value)}
-                  className="w-full rounded-xl border border-gold/30 bg-ivory px-3 py-2 text-sm outline-none"
-                  rows={2}
-                />
-                <button
-                  type="submit"
-                  className="flex w-full items-center justify-center gap-1.5 rounded-full bg-espresso py-2.5 text-xs font-semibold text-ivory hover:opacity-90"
-                >
-                  <Plus className="h-4 w-4" /> Simpan Produk
-                </button>
-              </div>
-            </form>
+              <Menu className="h-5 w-5" />
+            </button>
+            <div>
+              <p className="text-xs text-[#321B12]/60">Dashboard &gt; {activeLabel}</p>
+              <h1 className="font-serif-display text-2xl font-semibold">{activeLabel}</h1>
+            </div>
+          </div>
 
-            <div className="space-y-3 lg:col-span-2">
-              {products.map((p) => (
-                <div
-                  key={p.id}
-                  className="luxury-shadow flex items-center gap-4 rounded-3xl border border-gold/20 bg-white p-4"
-                >
-                  <img
-                    src={p.image}
-                    alt={p.name}
-                    className="h-16 w-16 rounded-2xl object-cover"
-                  />
-                  <div className="flex-1">
-                    <p className="text-[11px] font-semibold uppercase text-gold">{p.category}</p>
-                    <h3 className="font-serif text-lg font-bold">{p.name}</h3>
-                    <p className="text-xs text-espresso/70">
-                      {formatRupiah(p.price)} • Stok: {p.stock}
-                    </p>
+          <div className="flex items-center gap-3">
+            <div className="relative hidden sm:block w-60">
+              <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-[#321B12]/50" />
+              <input
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Cari laporan..."
+                className="w-full rounded-full border border-[#321B12]/15 bg-white pl-9 pr-3 py-1.5 text-sm focus:border-[#321B12] focus:outline-none"
+              />
+            </div>
+            <div className="flex items-center gap-2 rounded-full border border-[#321B12]/10 bg-white px-3 py-1.5 text-xs font-medium">
+              <span className="h-2 w-2 rounded-full bg-[#89927A]" />
+              7 Hari Terakhir
+            </div>
+          </div>
+        </header>
+
+        <main className="p-5 sm:p-6 space-y-6">
+          {/* 4 KPI Cards */}
+          <section className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+            {[
+              {
+                label: "Total Pendapatan",
+                value: "Rp 12.750.000",
+                delta: "+12%",
+                icon: ChartNoAxesCombined,
+                tone: "text-[#89927A]",
+              },
+              {
+                label: "Total Pesanan",
+                value: "248",
+                delta: "+8%",
+                icon: ShoppingBag,
+                tone: "text-[#89927A]",
+              },
+              {
+                label: "Produk Aktif",
+                value: "24",
+                delta: "0%",
+                icon: Package,
+                tone: "text-[#321B12]/60",
+              },
+              {
+                label: "Stok Menipis",
+                value: "3",
+                delta: "-1",
+                icon: TriangleAlert,
+                tone: "text-rose-700",
+              },
+            ].map(({ label, value, delta, icon: Icon, tone }) => (
+              <div
+                key={label}
+                className="rounded-3xl border border-[#321B12]/10 bg-white p-5 shadow-sm"
+              >
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-medium text-[#321B12]/65">{label}</span>
+                  <div className="flex h-9 w-9 items-center justify-center rounded-2xl bg-[#F7F0E7] text-[#321B12]">
+                    <Icon className="h-4 w-4" />
                   </div>
-                  <button
-                    onClick={() => handleDeleteProduct(p.id)}
-                    className="rounded-full p-2 text-espresso/40 hover:bg-blush hover:text-red-600"
-                    title="Hapus produk"
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </button>
                 </div>
-              ))}
-            </div>
+                <p className="mt-3 text-2xl font-bold tracking-tight">{value}</p>
+                <p className={`mt-1 inline-flex items-center gap-1 text-xs font-semibold ${tone}`}>
+                  <TrendingUp className="h-3.5 w-3.5" />
+                  {delta} dari periode lalu
+                </p>
+              </div>
+            ))}
           </section>
-        )}
 
-        {/* Tutorial Tab */}
-        {tab === "tutorial" && (
-          <section className="luxury-shadow mt-6 space-y-4 rounded-3xl border border-gold/20 bg-white p-6 text-sm leading-relaxed text-espresso/85">
-            <h2 className="font-serif text-2xl font-bold text-espresso">
-              Tutorial Penggunaan &amp; Deploy ke Vercel
-            </h2>
-            <div>
-              <h3 className="font-bold text-espresso">1. Sisi Customer (Halaman `/`)</h3>
-              <p>
-                Filter menu berdasarkan kategori, cari produk, klik <b>Tambah</b> untuk memasukkan ke
-                keranjang, lalu isi form checkout. Stok produk akan otomatis berkurang dan pesanan
-                masuk ke Admin Panel.
+          {activeTab === "dashboard" && (
+            <>
+              {/* Chart + Recent Orders + Top Products */}
+              <section className="grid grid-cols-1 xl:grid-cols-12 gap-5">
+                {/* Grafik Pendapatan */}
+                <div className="xl:col-span-5 rounded-3xl border border-[#321B12]/10 bg-white p-5 shadow-sm">
+                  <div className="flex items-center justify-between mb-3">
+                    <h2 className="font-semibold text-base">Grafik Pendapatan</h2>
+                    <span className="rounded-full bg-[#321B12] px-3 py-1 text-xs font-semibold text-[#F7F0E7]">
+                      Rp {CHART_POINTS[hoveredIdx].value.toFixed(2)} jt
+                    </span>
+                  </div>
+                  <svg viewBox="0 0 560 190" className="w-full h-48 overflow-visible">
+                    {[0, 5, 10, 15].map((tick) => {
+                      const y = 166 - (tick / 15) * 142;
+                      return (
+                        <g key={tick}>
+                          <line
+                            x1={36}
+                            x2={524}
+                            y1={y}
+                            y2={y}
+                            stroke="#321B12"
+                            strokeOpacity={0.08}
+                            strokeDasharray="4 4"
+                          />
+                          <text x={4} y={y + 4} fontSize={10} fill="#321B12" fillOpacity={0.55}>
+                            {tick}jt
+                          </text>
+                        </g>
+                      );
+                    })}
+                    <path d={linePath} fill="none" stroke="#321B12" strokeWidth={2.5} />
+                    {svgCoords.map((pt, i) => (
+                      <g
+                        key={pt.day}
+                        className="cursor-pointer"
+                        onMouseEnter={() => setHoveredIdx(i)}
+                      >
+                        <circle
+                          cx={pt.x}
+                          cy={pt.y}
+                          r={hoveredIdx === i ? 6 : 4}
+                          fill={hoveredIdx === i ? "#321B12" : "#D8B995"}
+                          stroke="#F7F0E7"
+                          strokeWidth={2}
+                        />
+                        <text
+                          x={pt.x}
+                          y={185}
+                          textAnchor="middle"
+                          fontSize={11}
+                          fill="#321B12"
+                          fillOpacity={hoveredIdx === i ? 1 : 0.65}
+                        >
+                          {pt.day}
+                        </text>
+                      </g>
+                    ))}
+                  </svg>
+                </div>
+
+                {/* Pesanan Terbaru */}
+                <div className="xl:col-span-4 rounded-3xl border border-[#321B12]/10 bg-white p-5 shadow-sm">
+                  <div className="flex items-center justify-between mb-3">
+                    <h2 className="font-semibold text-base">Pesanan Terbaru</h2>
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab("pesanan")}
+                      className="text-xs font-medium text-[#321B12]/70 hover:underline"
+                    >
+                      Lihat Semua &rarr;
+                    </button>
+                  </div>
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-xs">
+                      <thead>
+                        <tr className="border-b border-[#321B12]/10 text-[#321B12]/60">
+                          <th className="py-2">ID</th>
+                          <th className="py-2">Pelanggan</th>
+                          <th className="py-2">Total</th>
+                          <th className="py-2">Status</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {RECENT_ORDERS.map((order) => (
+                          <tr key={order.id} className="border-b border-[#321B12]/5 last:border-0">
+                            <td className="py-2.5 font-semibold">{order.id}</td>
+                            <td className="py-2.5">{order.customer}</td>
+                            <td className="py-2.5 font-medium">{order.total}</td>
+                            <td className="py-2.5">
+                              <span className={`rounded-full px-2 py-0.5 font-semibold ${statusBadge(order.status)}`}>
+                                {order.status}
+                              </span>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+
+                {/* Produk Terlaris */}
+                <div className="xl:col-span-3 rounded-3xl border border-[#321B12]/10 bg-white p-5 shadow-sm">
+                  <div className="flex items-center justify-between mb-3">
+                    <h2 className="font-semibold text-base">Produk Terlaris</h2>
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab("produk")}
+                      className="text-xs font-medium text-[#321B12]/70 hover:underline"
+                    >
+                      Lihat Semua &rarr;
+                    </button>
+                  </div>
+                  <div className="space-y-3">
+                    {TOP_PRODUCTS.map((item) => (
+                      <div key={item.name} className="flex items-center gap-3">
+                        <img
+                          src={item.img}
+                          alt={item.name}
+                          className="h-11 w-11 rounded-xl object-cover bg-[#F7F0E7]"
+                        />
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-semibold">{item.name}</p>
+                          <p className="text-xs text-[#321B12]/60">{item.sold}</p>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </section>
+
+              {/* Ringkasan Bahan Baku langsung di Dashboard */}
+              <AdminStockTable />
+            </>
+          )}
+
+          {(activeTab === "stok" || activeTab === "laporan") && <AdminStockTable />}
+
+          {activeTab === "pesanan" && (
+            <div className="rounded-3xl border border-[#321B12]/10 bg-white p-5 sm:p-6 shadow-sm">
+              <h2 className="font-semibold text-base mb-4">Daftar Pesanan</h2>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-sm">
+                  <thead>
+                    <tr className="border-b border-[#321B12]/10 text-xs text-[#321B12]/60">
+                      <th className="py-2.5 pr-4">ID Pesanan</th>
+                      <th className="py-2.5 pr-4">Pelanggan</th>
+                      <th className="py-2.5 pr-4">Tanggal</th>
+                      <th className="py-2.5 pr-4">Total</th>
+                      <th className="py-2.5">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {RECENT_ORDERS.map((order) => (
+                      <tr key={order.id} className="border-b border-[#321B12]/5 last:border-0">
+                        <td className="py-3 pr-4 font-semibold">{order.id}</td>
+                        <td className="py-3 pr-4">{order.customer}</td>
+                        <td className="py-3 pr-4 text-[#321B12]/70">{order.date}</td>
+                        <td className="py-3 pr-4 font-medium">{order.total}</td>
+                        <td className="py-3">
+                          <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${statusBadge(order.status)}`}>
+                            {order.status}
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+
+          {activeTab === "produk" && (
+            <div className="rounded-3xl border border-[#321B12]/10 bg-white p-5 sm:p-6 shadow-sm space-y-4">
+              <h2 className="font-semibold text-base">Produk Terlaris &amp; Katalog Aktif</h2>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                {TOP_PRODUCTS.map((item) => (
+                  <div key={item.name} className="flex items-center gap-3 rounded-2xl border border-[#321B12]/10 p-3">
+                    <img src={item.img} alt={item.name} className="h-14 w-14 rounded-xl object-cover bg-[#F7F0E7]" />
+                    <div>
+                      <p className="font-semibold text-sm">{item.name}</p>
+                      <p className="text-xs text-[#321B12]/65">{item.sold}</p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {(activeTab === "pelanggan" || activeTab === "pengaturan") && (
+            <div className="rounded-3xl border border-[#321B12]/10 bg-white p-6 shadow-sm">
+              <h2 className="font-semibold text-base">{activeLabel}</h2>
+              <p className="mt-1 text-sm text-[#321B12]/70">
+                Modul {activeLabel.toLowerCase()} siap dihubungkan dengan data dari `src/lib/store.ts`.
               </p>
             </div>
-            <div>
-              <h3 className="font-bold text-espresso">2. Sisi Admin (Halaman `/admin`)</h3>
-              <p>
-                Pantau total pendapatan dan pesanan masuk, ubah status pesanan (Menunggu / Diproses
-                / Selesai), serta tambah atau hapus produk di tab <b>Kelola Produk</b>.
-              </p>
-            </div>
-            <div>
-              <h3 className="font-bold text-espresso">3. Cara Deploy ke Vercel</h3>
-              <ol className="list-decimal space-y-1 pl-5">
-                <li>Ekstrak file ZIP ini, lalu buka folder di VS Code.</li>
-                <li>Jalankan <code>npm install</code> dan <code>npm run dev</code> untuk tes lokal.</li>
-                <li>Push folder ke repository GitHub baru.</li>
-                <li>Buka <b>vercel.com</b> → <b>Add New Project</b> → pilih repo GitHub → klik <b>Deploy</b>.</li>
-              </ol>
-            </div>
-          </section>
-        )}
-      </main>
+          )}
+        </main>
+      </div>
     </div>
   );
 }
