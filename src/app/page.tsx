@@ -33,6 +33,8 @@ import { getSessionUser, logoutUser, type AuthUser } from "@/lib/auth";
 
 type CategoryFilter = "Semua" | "Coffee" | "Non-Coffee" | "Pastry" | "Merch";
 
+const CART_STORAGE_KEY = "kopi_gaya_cart_v1";
+
 const HERO_SLIDES = [
   {
     src: "https://images.unsplash.com/photo-1509042239860-f550ce710b93?auto=format&fit=crop&w=1600&q=80",
@@ -91,8 +93,25 @@ export default function HomePage() {
     const loaded = loadProducts();
     setProducts(Array.isArray(loaded) && loaded.length > 0 ? loaded : INITIAL_PRODUCTS);
     setUser(getSessionUser());
+    try {
+      const savedCart = window.localStorage.getItem(CART_STORAGE_KEY);
+      if (savedCart) {
+        const parsed = JSON.parse(savedCart) as CartItem[];
+        if (Array.isArray(parsed)) setCartItems(parsed);
+      }
+    } catch {
+      // ignore
+    }
     setLoading(false);
   }, []);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(cartItems));
+    } catch {
+      // ignore
+    }
+  }, [cartItems]);
 
   useEffect(() => {
     const timer = setInterval(() => {
@@ -181,7 +200,8 @@ export default function HomePage() {
                 <User className="h-4 w-4 text-[#321B12]" />
               )}
               <span>
-                Masuk sebagai <strong>{user.name}</strong> ({user.role === "admin" ? "Admin" : "Customer"})
+                Masuk sebagai <strong>{user.name}</strong> (
+                {user.role === "admin" ? "Admin" : "Customer"})
               </span>
             </div>
           ) : (
@@ -234,7 +254,6 @@ export default function HomePage() {
             />
           )}
 
-          {/* Overlay gradasi agar teks tetap tajam */}
           <div className="absolute inset-0 bg-gradient-to-r from-[#F7F0E7]/95 via-[#F7F0E7]/75 to-[#321B12]/20" />
 
           <div className="relative z-10 max-w-xl space-y-4 p-7 sm:p-12">
@@ -261,7 +280,6 @@ export default function HomePage() {
             </div>
           </div>
 
-          {/* Dot Indikator */}
           <div className="absolute bottom-5 left-1/2 z-10 flex -translate-x-1/2 items-center gap-2">
             {HERO_SLIDES.map((_, idx) => (
               <button
@@ -276,7 +294,6 @@ export default function HomePage() {
             ))}
           </div>
 
-          {/* Panah Prev / Next */}
           <div className="absolute bottom-5 right-5 z-10 flex items-center gap-2">
             <button
               type="button"

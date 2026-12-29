@@ -1,42 +1,100 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, CheckCircle2, CreditCard, Truck, Wallet } from "lucide-react";
+import { CheckCircle2, Coffee, Store, Utensils } from "lucide-react";
+import { formatRupiah, type CartItem } from "@/lib/store";
+import { getSessionUser } from "@/lib/auth";
+import {
+  submitCafeOrder,
+  type CafeOrderType,
+  type CafePaymentMethod,
+} from "@/lib/inventory";
 
-const METHODS = [
-  { id: "qris", label: "QRIS (Instan)", icon: Wallet },
-  { id: "va", label: "Virtual Account BCA / Mandiri", icon: CreditCard },
-  { id: "cod", label: "Bayar di Tempat / Pickup", icon: Truck },
-];
+const CART_STORAGE_KEY = "kopi_gaya_cart_v1";
 
 export default function CheckoutPage() {
-  const [name, setName] = useState("");
-  const [phone, setPhone] = useState("");
-  const [method, setMethod] = useState("qris");
-  const [done, setDone] = useState(false);
+  const [items, setItems] = useState<CartItem[]>([]);
+  const [customerName, setCustomerName] = useState("");
+  const [orderType, setOrderType] = useState<CafeOrderType>("Dine-in");
+  const [tableOrNote, setTableOrNote] = useState("Meja 04");
+  const [paymentMethod, setPaymentMethod] = useState<CafePaymentMethod>("QRIS");
+  const [submittedName, setSubmittedName] = useState<string | null>(null);
+  const [submittedId, setSubmittedId] = useState<string | null>(null);
 
-  if (done) {
+  useEffect(() => {
+    const session = getSessionUser();
+    if (session?.name) {
+      setCustomerName(session.name);
+    }
+    try {
+      const raw = window.localStorage.getItem(CART_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as CartItem[];
+        if (Array.isArray(parsed)) setItems(parsed);
+      }
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  const total = items.reduce(
+    (sum, item) => sum + Number(item.price || 0) * Number(item.qty || 1),
+    0
+  );
+
+  const handleCheckout = (e: React.FormEvent) => {
+    e.preventDefault();
+    const cartToProcess: CartItem[] =
+      items.length > 0
+        ? items
+        : [
+            {
+              id: "caramel-oat-latte",
+              name: "Caramel Oat Latte",
+              category: "Coffee",
+              price: 35000,
+              qty: 1,
+            } as CartItem,
+          ];
+
+    const { order } = submitCafeOrder({
+      items: cartToProcess,
+      customerName,
+      orderType,
+      tableOrNote,
+      paymentMethod,
+    });
+
+    if (typeof window !== "undefined") {
+      window.localStorage.removeItem(CART_STORAGE_KEY);
+    }
+    setItems([]);
+    setSubmittedName(order.customerName || customerName || "Pelanggan");
+    setSubmittedId(order.id);
+  };
+
+  if (submittedId) {
     return (
-      <div className="min-h-screen bg-[#F7F0E7] flex items-center justify-center px-4">
-        <div className="max-w-md w-full rounded-3xl bg-white p-8 text-center shadow-sm border border-[#321B12]/10 space-y-4">
-          <CheckCircle2 className="h-12 w-12 text-[#89927A] mx-auto" />
-          <h1 className="font-serif-display text-3xl font-semibold text-[#321B12]">
-            Pesanan Diterima
-          </h1>
-          <p className="text-sm text-[#321B12]/70">
-            Terima kasih, <strong>{name || "Pelanggan"}</strong>. Stok bahan baku (susu, creamer, kopi, dan cup) otomatis dikurangi pada laporan admin.
+      <div className="min-h-screen bg-[#F7F0E7] flex items-center justify-center p-4 text-[#321B12]">
+        <div className="w-full max-w-md rounded-3xl border border-[#321B12]/10 bg-white p-8 text-center shadow-sm space-y-4">
+          <CheckCircle2 className="mx-auto h-12 w-12 text-[#89927A]" />
+          <h1 className="font-serif-display text-3xl font-semibold">Pesanan Diterima</h1>
+          <p className="text-sm text-[#321B12]/75">
+            Terima kasih, <strong>{submittedName}</strong> ({submittedId}). Mode{" "}
+            <strong>{orderType}</strong> — {tableOrNote}. Stok bahan baku (ml/gr/pcs) sudah
+            otomatis dikurangi pada laporan admin.
           </p>
-          <div className="flex flex-col sm:flex-row gap-2 pt-2">
+          <div className="flex flex-wrap justify-center gap-3 pt-2">
             <Link
               href="/"
-              className="flex-1 rounded-full border border-[#321B12]/20 py-2.5 text-sm font-medium text-[#321B12]"
+              className="rounded-full border border-[#321B12]/20 px-5 py-2.5 text-sm font-medium hover:bg-[#F7F0E7]"
             >
               Kembali ke Menu
             </Link>
             <Link
               href="/admin"
-              className="flex-1 rounded-full bg-[#321B12] py-2.5 text-sm font-medium text-[#F7F0E7]"
+              className="rounded-full bg-[#321B12] px-5 py-2.5 text-sm font-medium text-[#F7F0E7]"
             >
               Lihat Laporan Admin
             </Link>
@@ -47,99 +105,117 @@ export default function CheckoutPage() {
   }
 
   return (
-    <div className="min-h-screen bg-[#F7F0E7] text-[#321B12] px-4 py-8 sm:px-6">
-      <div className="mx-auto max-w-5xl">
-        <Link href="/" className="inline-flex items-center gap-2 text-sm text-[#321B12]/75 mb-6">
-          <ArrowLeft className="h-4 w-4" />
-          Kembali Belanja
-        </Link>
+    <div className="min-h-screen bg-[#F7F0E7] text-[#321B12] py-8 px-4">
+      <div className="mx-auto max-w-3xl grid grid-cols-1 md:grid-cols-5 gap-6">
+        <form
+          onSubmit={handleCheckout}
+          className="md:col-span-3 rounded-3xl border border-[#321B12]/10 bg-white p-6 space-y-4"
+        >
+          <div className="flex items-center gap-2">
+            <Coffee className="h-5 w-5 text-[#321B12]" />
+            <h1 className="font-serif-display text-2xl font-semibold">Checkout Kafe</h1>
+          </div>
 
-        <h1 className="font-serif-display text-3xl font-semibold mb-6">Checkout Pesanan</h1>
+          <div>
+            <label className="block text-xs font-medium mb-1">Nama Pemesan</label>
+            <input
+              required
+              value={customerName}
+              onChange={(e) => setCustomerName(e.target.value)}
+              placeholder="Masukkan nama pemesan"
+              className="w-full rounded-xl border border-[#321B12]/15 bg-[#F7F0E7]/40 px-3.5 py-2 text-sm"
+            />
+          </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          {/* Form */}
-          <div className="lg:col-span-7 space-y-5">
-            <div className="rounded-3xl bg-white p-6 border border-[#321B12]/10 space-y-4">
-              <h2 className="font-semibold text-base">1. Data Pemesan</h2>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-medium mb-1">Nama Lengkap</label>
-                  <input
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    placeholder="Contoh: Andi Pratama"
-                    className="w-full rounded-xl border border-[#321B12]/15 bg-[#F7F0E7]/40 px-3.5 py-2.5 text-sm focus:border-[#321B12] focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium mb-1">Nomor WhatsApp</label>
-                  <input
-                    value={phone}
-                    onChange={(e) => setPhone(e.target.value)}
-                    placeholder="08xxxxxxxxxx"
-                    className="w-full rounded-xl border border-[#321B12]/15 bg-[#F7F0E7]/40 px-3.5 py-2.5 text-sm focus:border-[#321B12] focus:outline-none"
-                  />
-                </div>
-              </div>
-            </div>
-
-            <div className="rounded-3xl bg-white p-6 border border-[#321B12]/10 space-y-3">
-              <h2 className="font-semibold text-base">2. Metode Pembayaran</h2>
-              <div className="space-y-2">
-                {METHODS.map(({ id, label, icon: Icon }) => (
-                  <button
-                    key={id}
-                    type="button"
-                    onClick={() => setMethod(id)}
-                    className={`flex w-full items-center justify-between rounded-2xl border p-3.5 text-sm font-medium transition ${
-                      method === id
-                        ? "border-[#321B12] bg-[#F7F0E7]"
-                        : "border-[#321B12]/10 hover:bg-[#F7F0E7]/40"
-                    }`}
-                  >
-                    <span className="flex items-center gap-3">
-                      <Icon className="h-4 w-4" />
-                      {label}
-                    </span>
-                    <span
-                      className={`h-4 w-4 rounded-full border-2 ${
-                        method === id ? "border-[#321B12] bg-[#321B12]" : "border-[#321B12]/30"
-                      }`}
-                    />
-                  </button>
-                ))}
-              </div>
+          <div>
+            <label className="block text-xs font-medium mb-1">Tipe Layanan Kafe</label>
+            <div className="grid grid-cols-2 gap-2">
+              {(["Dine-in", "Pickup"] as CafeOrderType[]).map((type) => (
+                <button
+                  key={type}
+                  type="button"
+                  onClick={() => {
+                    setOrderType(type);
+                    setTableOrNote(type === "Dine-in" ? "Meja 04" : "Ambil di Bar");
+                  }}
+                  className={`flex items-center justify-center gap-2 rounded-xl border py-2.5 text-xs font-semibold ${
+                    orderType === type
+                      ? "bg-[#321B12] text-[#F7F0E7] border-[#321B12]"
+                      : "bg-white text-[#321B12] border-[#321B12]/15"
+                  }`}
+                >
+                  {type === "Dine-in" ? <Utensils className="h-4 w-4" /> : <Store className="h-4 w-4" />}
+                  {type}
+                </button>
+              ))}
             </div>
           </div>
 
-          {/* Summary */}
-          <div className="lg:col-span-5">
-            <div className="rounded-3xl bg-white p-6 border border-[#321B12]/10 space-y-4 sticky top-6">
-              <h2 className="font-semibold text-base">Ringkasan Pesanan</h2>
-              <div className="space-y-2 text-sm border-b border-[#321B12]/10 pb-4">
-                <div className="flex justify-between">
-                  <span className="text-[#321B12]/70">Caramel Oat Latte (2x)</span>
-                  <span className="font-medium">Rp 70.000</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-[#321B12]/70">Biaya Layanan</span>
-                  <span className="font-medium">Rp 2.000</span>
-                </div>
-              </div>
-              <div className="flex justify-between text-base font-bold">
-                <span>Total Bayar</span>
-                <span>Rp 72.000</span>
-              </div>
-              <button
-                type="button"
-                onClick={() => setDone(true)}
-                className="w-full rounded-full bg-[#321B12] py-3 text-sm font-medium text-[#F7F0E7] transition hover:bg-[#321B12]/90"
-              >
-                Bayar &amp; Selesaikan Pesanan
-              </button>
+          <div>
+            <label className="block text-xs font-medium mb-1">
+              {orderType === "Dine-in" ? "Nomor Meja / Catatan Barista" : "Catatan Pengambilan"}
+            </label>
+            <input
+              value={tableOrNote}
+              onChange={(e) => setTableOrNote(e.target.value)}
+              placeholder="Contoh: Meja 04, less ice"
+              className="w-full rounded-xl border border-[#321B12]/15 bg-[#F7F0E7]/40 px-3.5 py-2 text-sm"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium mb-1">Metode Pembayaran Kafe</label>
+            <div className="grid grid-cols-3 gap-2">
+              {(["QRIS", "E-Wallet", "Tunai Kasir"] as CafePaymentMethod[]).map((method) => (
+                <button
+                  key={method}
+                  type="button"
+                  onClick={() => setPaymentMethod(method)}
+                  className={`rounded-xl border py-2 text-xs font-semibold ${
+                    paymentMethod === method
+                      ? "bg-[#321B12] text-[#F7F0E7] border-[#321B12]"
+                      : "bg-white text-[#321B12] border-[#321B12]/15"
+                  }`}
+                >
+                  {method}
+                </button>
+              ))}
             </div>
           </div>
-        </div>
+
+          <button
+            type="submit"
+            className="w-full rounded-full bg-[#321B12] py-3 text-sm font-medium text-[#F7F0E7] hover:bg-[#321B12]/90"
+          >
+            Konfirmasi Pesanan Kafe
+          </button>
+        </form>
+
+        <aside className="md:col-span-2 rounded-3xl border border-[#321B12]/10 bg-white p-6 space-y-3 h-fit">
+          <h2 className="font-serif-display text-xl font-semibold">Ringkasan Pesanan</h2>
+          {items.length === 0 ? (
+            <p className="text-xs text-[#321B12]/65">
+              Keranjang kosong (akan memakai item demo jika langsung konfirmasi).
+            </p>
+          ) : (
+            <ul className="space-y-2 text-sm">
+              {items.map((item) => (
+                <li key={item.id} className="flex justify-between gap-2">
+                  <span>
+                    {item.name} <strong>x{item.qty}</strong>
+                  </span>
+                  <span className="font-medium">
+                    {formatRupiah(Number(item.price || 0) * Number(item.qty || 1))}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+          <div className="border-t border-[#321B12]/10 pt-3 flex justify-between font-bold text-sm">
+            <span>Total</span>
+            <span>{formatRupiah(total || 35000)}</span>
+          </div>
+        </aside>
       </div>
     </div>
   );
