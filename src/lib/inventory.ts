@@ -12,6 +12,7 @@ import { getSessionUser } from "@/lib/auth";
 
 export type CafeOrderType = "Dine-in" | "Pickup";
 export type CafePaymentMethod = "QRIS" | "E-Wallet" | "Tunai Kasir";
+export type CafeOrderStatus = "Menunggu" | "Diproses" | "Siap Diambil" | "Selesai";
 
 export interface RawMaterial {
   id: string;
@@ -141,6 +142,18 @@ export function loadStoredOrders(): StoredOrder[] {
   const orders = loadOrders();
   const source = Array.isArray(orders) && orders.length > 0 ? orders : INITIAL_ORDERS;
   return source.map(normalizeOrder);
+}
+
+export function updateOrderStatus(orderId: string, status: CafeOrderStatus): StoredOrder[] {
+  const orders = loadStoredOrders();
+  const nextOrders = orders.map((order) =>
+    order.id === orderId ? { ...order, status } : order
+  );
+  saveOrders(nextOrders as unknown as Order[]);
+  if (typeof window !== "undefined") {
+    window.localStorage.setItem(ORDERS_KEY, JSON.stringify(nextOrders));
+  }
+  return nextOrders;
 }
 
 export function submitCafeOrder(params: {

@@ -7,6 +7,7 @@ import {
   ArrowRight,
   ChevronLeft,
   ChevronRight,
+  ClipboardList,
   Coffee,
   Croissant,
   Heart,
@@ -22,6 +23,7 @@ import {
 import Navbar from "@/components/Navbar";
 import CartDrawer from "@/components/CartDrawer";
 import AuthModal from "@/components/AuthModal";
+import OrderTrackingModal from "@/components/OrderTrackingModal";
 import { ProductGridSkeleton, ToastBanner } from "@/components/StorefrontUI";
 import {
   INITIAL_PRODUCTS,
@@ -30,6 +32,7 @@ import {
   type Product,
 } from "@/lib/store";
 import { getSessionUser, logoutUser, type AuthUser } from "@/lib/auth";
+import { loadStoredOrders, type StoredOrder } from "@/lib/inventory";
 
 type CategoryFilter = "Semua" | "Coffee" | "Non-Coffee" | "Pastry" | "Merch";
 
@@ -85,6 +88,8 @@ export default function HomePage() {
   const [toast, setToast] = useState<string | null>(null);
   const [user, setUser] = useState<AuthUser | null>(null);
   const [authOpen, setAuthOpen] = useState(false);
+  const [trackingOpen, setTrackingOpen] = useState(false);
+  const [orders, setOrders] = useState<StoredOrder[]>([]);
   const [brokenImages, setBrokenImages] = useState<Record<string, boolean>>({});
   const [heroIdx, setHeroIdx] = useState(0);
   const [heroBroken, setHeroBroken] = useState<Record<number, boolean>>({});
@@ -93,6 +98,7 @@ export default function HomePage() {
     const loaded = loadProducts();
     setProducts(Array.isArray(loaded) && loaded.length > 0 ? loaded : INITIAL_PRODUCTS);
     setUser(getSessionUser());
+    setOrders(loadStoredOrders());
     try {
       const savedCart = window.localStorage.getItem(CART_STORAGE_KEY);
       if (savedCart) {
@@ -210,7 +216,19 @@ export default function HomePage() {
             </span>
           )}
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setOrders(loadStoredOrders());
+                setTrackingOpen(true);
+              }}
+              className="inline-flex items-center gap-1 rounded-full border border-[#321B12]/20 bg-[#F7F0E7] px-3 py-1 font-medium hover:bg-[#E9C6B4]/40"
+            >
+              <ClipboardList className="h-3.5 w-3.5" />
+              Lacak Pesanan
+            </button>
+
             {user ? (
               <>
                 {user.role === "admin" && (
@@ -463,6 +481,13 @@ export default function HomePage() {
         }}
       />
 
+      <OrderTrackingModal
+        open={trackingOpen}
+        onClose={() => setTrackingOpen(false)}
+        orders={orders}
+        activeCustomerName={user?.role === "customer" ? user.name : undefined}
+      />
+
       {cartOpen && (
         <CartDrawer
           open={cartOpen}
@@ -470,9 +495,11 @@ export default function HomePage() {
           items={cartItems}
           onUpdateQty={handleUpdateQty}
           onRemove={handleRemoveItem}
-          onCheckout={() => {
-            setCartOpen(false);
-            router.push("/checkout");
+          onCheckout={(order) => {
+            setCartItems([]);
+            setOrders(loadStoredOrders());
+            setTrackingOpen(true);
+            showToast(`Pesanan #${order.id} masuk & stok bahan baku dikurangi`);
           }}
         />
       )}
